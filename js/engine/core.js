@@ -212,7 +212,7 @@ export class Core {
       case 'full': this.full(); break;
       case 'audition': { const b = this.clicks[this.click.tone]; this.hits.push({ b: b.accent, i: 0, g: this.click.accent }); break; }
       case 'ext': this.ext = { on: m.on, n: 0, last: 0, iv: 0, q: 0 }; if (!m.on) this.q = qpm(this.time); break;
-      case 'send': if (m.on !== this.clk.on) { if (!m.on && this.clk.sent) this.pulse(0xfc); Object.assign(this.clk, { on: m.on, k: null, ph: 0, sent: false }); } break;
+      case 'send': { const c = this.clk; if ((!m.on || !m.ss) && c.sent) this.pulse(0xfc); if (m.on !== c.on || !!m.ss !== !!c.ss) Object.assign(c, { k: null, sent: false }); c.on = m.on; c.ss = !!m.ss; break; }
       case 'clock': this.clock(m.ms); break;
       case 'clockStart': if (this.ext.on) { this.ext.n = -1; if (this.running) this.stop(); this.start(false, true); } break;
       case 'clockStop': if (this.ext.on) this.stop(); break;
@@ -228,12 +228,13 @@ export class Core {
     const c = !byKey && !ext ? this.click.count : 0; this.pos = -c * meter(this.time.sig).bar; this.running = true; this.byKey = byKey; this.lastGrid = null; if (this.rig) this.rig.transportStarted();
   }
   stop() { if (!this.running) return; this.halt(); this.pos = 0; for (const h of this.hits) h.out = true; if (this.rig) this.rig.transportStopped(); }
-  halt() { this.running = false; this.byKey = false; if (this.clk.on && this.clk.sent) this.pulse(0xfc); this.clk.sent = false; this.clk.k = null; this.clk.ph = 0; }
+  halt() { this.running = false; this.byKey = false; const c = this.clk; if (c.on && c.sent) this.pulse(0xfc); c.sent = false; c.k = null; }
   pulse(b) { this.clk.out.push([this.t / this.sr * 1000, b]); }
-  /** Clock keeps running while stopped, so the keyboard always knows the tempo. Start goes out with the first beat, after any count-in. */
+  /** Pulses run at an even pace the whole time, through starts, stops, count-ins and patterns that a key starts: a keyboard reads its tempo from the gaps, and one odd gap makes it wander.
+      Only when start and stop are sent too do the pulses line up with beat 1, because then the other device is counting. */
   tickClock() {
     const c = this.clk; if (!c.on || this.ext.on) return;
-    if (this.running) { const k = Math.floor(this.pos * 24 + 1e-6); if (k !== c.k) { if (!c.sent && k >= 0) { this.pulse(0xfa); c.sent = true; } this.pulse(0xf8); c.k = k; } return; }
+    if (c.ss && this.running) { const k = Math.floor(this.pos * 24 + 1e-6); if (k !== c.k) { if (!c.sent && k >= 0) { this.pulse(0xfa); c.sent = true; } this.pulse(0xf8); c.k = k; c.ph = 0; } return; }
     c.ph += this.q / 60 * 24 * TICK / this.sr; if (c.ph >= 1) { c.ph -= 1; this.pulse(0xf8); }
   }
   /** The first key can start the pattern, and letting go stops it again, unless Start was pressed. */

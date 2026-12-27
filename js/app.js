@@ -1,6 +1,6 @@
 // The app: saved state, what the engine and MIDI are told, and which screen is up.
 import { Audio } from './audio.js';
-import { Midi, Router } from './midi.js';
+import { Midi, Router, programBytes, sameProgram } from './midi.js';
 import { ClockOut } from './clockout.js';
 import * as store from './store.js';
 import { clone, factoryPatches, fadeSeconds, isSampled, makeItem, makePatch, repair, uid } from './model.js';
@@ -31,14 +31,19 @@ export const app = {
     const t = this.time, diff = qpm(t) !== qpm(was) || t.sig !== was.sig, c = this.set.onChange; (this.undo ||= {})[id] ||= clone(this.patch);
     const m = []; if (run && (c === 'stop' || (c === 'same' && diff))) m.push({ t: 'stop' }); m.push({ t: 'patch', patch: clone(this.patch) }, { t: 'time', time: t }); this.audio.send(m); this.live = { ...this.live, sec: this.patch.sec, pat: this.patch.patOn, next: null }; this.save(); this.render();
   },
-  openItem(i) { const it = this.list.items[i]; if (it) this.open(it.patchId, i); },
+  openItem(i, quiet) { const it = this.list.items[i]; if (!it) return; this.open(it.patchId, i); if (it.nord && !quiet) this.sendProgram(it); },
+  /** Calls up the song's program on the keyboard. Its tempo is stored there, so it is steady without any clock. */
+  sendProgram(it) { let ok = true; for (const b of programBytes(it.nord)) ok = this.midi.send(b, undefined, this.set.midi.sendTo) && ok; if (!ok) toast('The keyboard is not connected, so its program did not change.'); return ok; },
+  /** A program change arrived: open the song tied to that program, or count down the list if no song is tied to any. */
+  program(n, id) { const L = this.list.items, i = L.findIndex(x => sameProgram(x.nord, id)); if (i >= 0) { if (i !== this.S.item || !this.item) this.openItem(i, true); } else if (this.set.midi.pc && !L.some(x => x.nord)) this.openItem(n); },
   step(d) { const n = this.list.items.length; if (!n) return; const i = this.S.item < 0 ? (d > 0 ? 0 : n - 1) : this.S.item + d; if (i < 0 || i >= n) return toast(d > 0 ? 'That was the last song in the set.' : 'This is the first song in the set.'); this.openItem(i); },
   // playing ------------------------------------------------------------------------------------------------------------
   note(n, v) { this.keysDown.add(n); this.audio.send({ t: 'on', n, v }); }, noteOff(n) { this.keysDown.delete(n); this.audio.send({ t: 'off', n }); },
   section(i) { if (this.patch.sections[i]) this.audio.send({ t: 'section', i, on: true }); },
   /** Clock out and clock in shut each other off: following and sending at once would loop. */
-  sendClock(v) { const m = this.set.midi; m.send = v; if (v && m.ext) { m.ext = false; this.audio.send({ t: 'ext', on: false }); } this.clockOut.reset(); this.audio.send({ t: 'send', on: v }); this.save(); this.paint(); },
-  followClock(v) { const m = this.set.midi; m.ext = v; if (v && m.send) { m.send = false; this.audio.send({ t: 'send', on: false }); } this.audio.send({ t: 'ext', on: v }); this.save(); this.paint(); },
+  sendClock(v) { const m = this.set.midi; m.send = v; if (v && m.ext) { m.ext = false; this.audio.send({ t: 'ext', on: false }); } this.clockOut.reset(); this.tellClock(); this.save(); this.paint(); },
+  tellClock() { const m = this.set.midi; this.audio.send({ t: 'send', on: m.send && !m.ext, ss: m.startStop }); },
+  followClock(v) { const m = this.set.midi; m.ext = v; if (v && m.send) { m.send = false; this.tellClock(); } this.audio.send({ t: 'ext', on: v }); this.save(); this.paint(); },
   fade(dir) {
     const p = this.patch, f = dir > 0 ? p.fadeIn : p.fadeOut, sec = fadeSeconds(f, qpm(this.time), meter(this.time.sig).bar), st = this.live.fade;
     if ((dir > 0 && st === 'in') || (dir < 0 && (st === 'out' || st === 'silent'))) return this.audio.send({ t: 'full' });             // pressing it again brings the sound straight back
@@ -75,10 +80,10 @@ window.app = app;
 
 app.router = new Router(() => app.set.midi, {
   send: m => app.audio.send(m), note: (n, v) => app.note(n, v), noteOff: n => app.noteOff(n), action: a => app.action(a), knob: (k, v) => app.knob(k, v), lost: () => { for (const n of [...app.keysDown]) app.noteOff(n); app.audio.send({ t: 'pedal', d: false }); },
-  program: n => app.openItem(n), monitor: (t, ch, a, b) => { app.monitor.unshift({ t, ch, a, b }); app.monitor.length = Math.min(app.monitor.length, 8); app.heard = performance.now(); app.view?.midi?.(); },
+  program: (n, id) => app.program(n, id), monitor: (t, ch, a, b) => { app.monitor.unshift({ t, ch, a, b }); app.monitor.length = Math.min(app.monitor.length, 8); app.heard = performance.now(); app.view?.midi?.(); },
 });
 app.midi = new Midi((p, d, ms) => app.router.handle(p, d, ms));
-app.clockOut = new ClockOut((b, at) => app.midi.send(b, at, app.set.midi.off), () => app.midi.timed(app.set.midi.off)); app.audio.onClock = l => app.clockOut.pulses(l);
+app.clockOut = new ClockOut((b, at) => app.midi.send(b, at, app.set.midi.sendTo), () => app.midi.timed(app.set.midi.sendTo, app.set.midi.trust)); app.audio.onClock = l => app.clockOut.pulses(l);
 app.midi.onChange = () => { const b = app.midi.inputs().find(p => p.kind === 'Bluetooth' && p.state === 'on'); if (app.S && b && app.set.midi.ble !== b.name) { app.set.midi.ble = b.name; app.save(); } if (app.S) { app.paint(); app.view?.ports?.(); } };
 
 async function begin() {
@@ -111,7 +116,7 @@ addEventListener('blur', () => { for (const k in held) { app.noteOff(held[k]); d
 
 (async () => {
   app.S = repair(await store.load().catch(() => null)); app.theme(); app.undo = { [app.S.patch]: clone(app.patch) };
-  app.setting(() => {}); app.audio.send([{ t: 'patch', patch: clone(app.patch) }, { t: 'time', time: app.time }, { t: 'ext', on: app.set.midi.ext }, { t: 'send', on: app.set.midi.send && !app.set.midi.ext }]); app.live.sec = app.patch.sec; app.live.pat = app.patch.patOn;
+  app.setting(() => {}); app.audio.send([{ t: 'patch', patch: clone(app.patch) }, { t: 'time', time: app.time }, { t: 'ext', on: app.set.midi.ext }]); app.tellClock(); app.live.sec = app.patch.sec; app.live.pat = app.patch.patOn;
   app.audio.onStatus = s => { app.live = s; app.fresh = true; }; app.audio.onLoad = () => app.paint(); app.render();
   const loop = () => { if (app.fresh) { app.fresh = false; app.view?.frame?.(app.live); }                    // draw only what is new: keys share this thread with the screen
     requestAnimationFrame(loop); }; loop();

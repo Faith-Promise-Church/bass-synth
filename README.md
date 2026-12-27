@@ -18,14 +18,22 @@ Safari and Chrome on iPad have no MIDI. **MIDIWeb Browser** (App Store) adds it.
 
 On a Mac, use Chrome: Edit, MIDI, **Connect Bluetooth MIDI**, or pair it in Audio MIDI Setup.
 
-**Send clock over Bluetooth** (Edit, MIDI, or tap the tempo) gives the Nord this app's tempo, plus start and stop. It runs all the time while it is on, so delays and arps stay in time between songs. Set the Nord to follow external MIDI clock. If Pad16 is also sending clock to the Nord, turn one of them off.
+**Send clock** (Edit, MIDI, or tap the tempo) gives the Nord this app's tempo. The Stage 4 locks to it by itself, and only parts set to MST CLK follow. If Pad16 is also sending clock to the Nord, turn one of them off.
+
+### If the Nord's tempo wanders
+
+An iPad sends Bluetooth in slots about 11 ms apart, so clock over Bluetooth is never quite even, and the Stage 4 reacts to that. From steadiest to least:
+
+1. **Tie each song to a Nord program, and leave clock off.** On the Nord, set the Master Clock tempo and store it in the program. In its MIDI menu set Program Change to Send and Receive. Then Edit, Set list, tap the song, **Learn**, and choose that program on the Nord. Opening the song calls it up, tempo included. It works the other way too.
+2. **USB cable from the iPad to the Nord.** Clock takes the cable by itself when it is there. To keep it on Bluetooth, use Send to in Edit, MIDI.
+3. **Clock over Bluetooth**, with the Nord on its newest OS. Try "Let the browser time the pulses" and keep whichever is steadier.
 
 ### If it feels late
 
 1. Do not send the audio over Bluetooth or AirPlay. Use the headphone jack or a USB interface.
 2. Edit, Setup, **Check the delay**. Then compare the keys on the screen with the keys on the Nord: if only the Nord is late, it is the MIDI link.
 3. Leave **Play in silent mode** off, and make sure the iPad is not in silent mode.
-4. Try with **Send clock** off. Clock shares the Bluetooth link with your notes.
+4. Try with **Send clock** off. Over Bluetooth, clock shares the Bluetooth link with your notes.
 5. With a pattern on, a key pressed late in a step waits for the next one. That is the pattern keeping time.
 
 MIDIWeb Browser may not keep a copy for offline use the way Safari does. Open the app on wifi before the set and leave it open. Save a backup now and then (Edit, Setup).

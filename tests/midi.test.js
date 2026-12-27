@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Midi, parseBle, Router } from '../js/midi.js';
+import { Midi, parseBle, Router, programBytes, sameProgram } from '../js/midi.js';
 import { decodeFlac } from '../js/flac.js';
 import { bank } from './util.js';
 import { readFileSync } from 'node:fs';
@@ -39,15 +39,20 @@ test('names', () => { assert.equal(noteName(28), 'E1'); assert.equal(noteName(60
 test('clock out evens out bursts of audio, with and without send times', () => {
   const step = 27.7; let sd = 9; const rn = () => (sd = sd * 16807 % 2147483647) / 2147483647;
   for (const timed of [true, false]) {
-    let now = 5000; const sent = [], q = [], c = new ClockOut((b, at) => sent.push(at ?? now), () => timed, () => now, (f, ms) => q.push([now + ms, f]));
+    let now = 5000; const sent = [], q = [], c = new ClockOut((b, at) => sent.push(at ?? now), () => timed, () => now, (f, ms) => q.push([now + ms + rn() * 2.5, f]), t => { now = Math.max(now, t); });
     const arr = Array.from({ length: 200 }, (_, i) => [Math.ceil(i * step / 10.7) * 10.7 + 5000 + rn() * 3, i * step]);                                    // delivered in 10.7 ms bursts, up to 3 ms late
     for (const [when, t] of arr) { q.sort((a, b) => a[0] - b[0]); while (q.length && q[0][0] <= when) { const [w, f] = q.shift(); now = w; f(); } now = when; c.pulses([[t, 0xf8]]); } while (q.length) { q.sort((a, b) => a[0] - b[0]); const [w, f] = q.shift(); now = w; f(); }
     assert.equal(sent.length, 200); const d = sent.slice(40).map((t, i, a) => (i ? t - a[i - 1] - step : 0)); assert.ok(Math.max(...d.map(Math.abs)) < 1.2, `${timed} ${Math.max(...d.map(Math.abs))}`);
   }
 });
-test('clock goes to the Bluetooth output when there is one', () => {
-  const mk = names => { const m = new Midi(() => {}), log = []; m.access = { inputs: new Map(), outputs: new Map(names.map(n => [n, { id: n, name: n, state: 'connected', send: b => log.push([n, ...b]) }])) }; m.send([0xf8], undefined, {}); return log; };
-  assert.deepEqual(mk(['USB Interface', 'WIDI Master']), [['WIDI Master', 0xf8]]); assert.deepEqual(mk(['Justin Nord']), [['Justin Nord', 0xf8]]);
+test('clock goes to exactly one place: the chosen port, a cable to the Nord, then Bluetooth', () => {
+  const mk = (names, want) => { const m = new Midi(() => {}), log = []; m.access = { inputs: new Map(), outputs: new Map(names.map((n, i) => [i, { id: i, name: n, state: 'connected', send: b => log.push(n) }])) }; m.send([0xf8], undefined, want); return log; };
+  assert.deepEqual(mk(['USB Interface', 'WIDI Master', 'WIDI Master Bluetooth']), ['WIDI Master']); assert.deepEqual(mk(['WIDI Master', 'Nord Stage 4 MIDI']), ['Nord Stage 4 MIDI']); assert.deepEqual(mk(['WIDI Master', 'Nord Stage 4 MIDI'], 'WIDI Master'), ['WIDI Master']); assert.deepEqual(mk(['Session 1', 'Scarlett']), ['Scarlett']); assert.deepEqual(mk(['WIDI Master'], 'Gone'), ['WIDI Master']); assert.deepEqual(mk([]), []);
+});
+test('programs: learned with their bank, sent back the same, matched when they arrive', () => {
+  const { r, log } = rig(); let got; r.progLearn = p => { got = p; }; for (const m of [[0xb0, 0, 0], [0xb0, 32, 2], [0xc0, 17]]) r.handle('p', m, 0);
+  assert.deepEqual(got, { ch: 1, msb: 0, lsb: 2, pc: 17 }); assert.ok(!log.some(x => x[0] === 'pc'), 'learning does not change the song'); assert.deepEqual(programBytes(got), [[0xb0, 0, 0], [0xb0, 32, 2], [0xc0, 17]]); assert.deepEqual(programBytes({ ch: 3, pc: 5 }), [[0xc2, 5]]);
+  assert.ok(sameProgram(got, { ...got })); assert.ok(!sameProgram(got, { ...got, lsb: 1 })); assert.ok(sameProgram({ ch: 1, pc: 5 }, { ch: 1, msb: 0, lsb: 0, pc: 5 })); assert.ok(!sameProgram(null, got));
 });
 test('the built-in decoder matches ffmpeg sample for sample', () => {
   for (const name of ['finger', 'pick', 'upright']) { const ref = bank(name); ref.data.forEach((want, i) => { const f = readFileSync(new URL(`../samples/${name}-${i + 1}.flac`, import.meta.url)), { data, rate } = decodeFlac(f.buffer.slice(f.byteOffset, f.byteOffset + f.length)); assert.equal(rate, 44100); assert.equal(data.length - 4, want.length); let bad = 0; for (let k = 0; k < want.length; k++) if (data[k] !== want[k]) bad++; assert.equal(bad, 0, `${name} ${i + 1}`); }); }

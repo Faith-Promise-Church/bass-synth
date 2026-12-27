@@ -158,16 +158,19 @@ test('MIDI clock with Bluetooth jitter: tempo settles and the pattern stays lock
 });
 
 const clocks = (c, sec, ev) => { render(c, sec, ev); return c.clk.out; };
-test('clock out: 24 even pulses to the beat, running or stopped, start on beat 1 and stop at the end', () => {
-  const o = clocks(core(sine()), 4, [[0, { t: 'send', on: true }], [1, { t: 'play' }], [3, { t: 'stop' }]]), at = b => o.filter(x => x[1] === b).map(x => x[0]);
-  const p = at(0xf8), step = 60000 / 120 / 24; assert.ok(Math.abs(p.length - 4000 / step) <= 2, p.length); const run = p.filter(t => t > 1003 && t < 2999); run.slice(1).forEach((t, i) => assert.ok(Math.abs(t - run[i] - step) < .7, `${t - run[i]}`));
+test('clock out: one even stream through start, count-in, key-started patterns, stop and panic', () => {
+  const o = clocks(core(eighths(), { click: { count: 1 } }), 8, [[0, { t: 'send', on: true }], [.51, on(33)], [1.13, off(33)], [1.4, on(35)], [1.93, off(35)], [2.2, { t: 'play' }], [5.07, { t: 'stop' }], [5.6, { t: 'patch', patch: sine() }], [6.3, { t: 'panic' }]]);
+  assert.ok(o.every(x => x[1] === 0xf8), 'no start or stop unless asked for'); const step = 60000 / 120 / 24; assert.ok(Math.abs(o.length - 8000 / step) <= 1); o.slice(1).forEach((x, i) => assert.ok(Math.abs(x[0] - o[i][0] - step) < .7, `gap ${x[0] - o[i][0]} at ${x[0]}`));
+});
+test('clock out with start and stop: lined up with beat 1', () => {
+  const o = clocks(core(sine()), 4, [[0, { t: 'send', on: true, ss: true }], [1, { t: 'play' }], [3, { t: 'stop' }]]), at = b => o.filter(x => x[1] === b).map(x => x[0]);
   assert.equal(at(0xfa).length, 1); assert.equal(at(0xfc).length, 1); const s = o.findIndex(x => x[1] === 0xfa); assert.equal(o[s + 1][1], 0xf8, 'the first pulse comes right after start'); assert.equal(o[s + 1][0], o[s][0]);
   assert.equal(o.filter(x => x[0] >= at(0xfa)[0] && x[0] < at(0xfc)[0] && x[1] === 0xf8).length, 96, '4 beats in 2 seconds');
+  const c = clocks(core(sine(), { click: { count: 1 } }), 3, [[0, { t: 'send', on: true, ss: true }], [0, { t: 'play' }]]); assert.ok(Math.abs(c.find(x => x[1] === 0xfa)[0] - 2000) < 1, 'start waits for the count-in');
+  const off = clocks(core(sine()), 2, [[0, { t: 'send', on: true, ss: true }], [0, { t: 'play' }], [1, { t: 'send', on: false }]]); assert.equal(off.at(-1)[1], 0xfc, 'switching off while playing sends stop');
 });
-test('clock out: silent when off, waits for the count-in, follows tempo, never echoes an outside clock', () => {
+test('clock out: silent when off, follows tempo, never echoes an outside clock', () => {
   assert.equal(clocks(core(sine()), 1, [[0, { t: 'play' }]]).length, 0);
-  const o = clocks(core(sine(), { click: { count: 1 } }), 3, [[0, { t: 'send', on: true }], [0, { t: 'play' }]]); assert.ok(Math.abs(o.find(x => x[1] === 0xfa)[0] - 2000) < 1);
   const f = clocks(core(sine()), 2, [[0, { t: 'send', on: true }], [0, { t: 'time', time: { bpm: 60, sig: '4/4', pulse: 'quarter' } }]]); assert.ok(Math.abs(f.length - 48) <= 1);
   assert.equal(clocks(core(sine()), 1, [[0, { t: 'ext', on: true }], [0, { t: 'send', on: true }]]).length, 0);
-  const off = clocks(core(sine()), 2, [[0, { t: 'send', on: true }], [0, { t: 'play' }], [1, { t: 'send', on: false }]]); assert.equal(off.at(-1)[1], 0xfc, 'switching off while playing sends stop'); assert.ok(off.at(-1)[0] < 1010);
 });

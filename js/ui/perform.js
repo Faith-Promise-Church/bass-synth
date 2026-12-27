@@ -28,7 +28,7 @@ export function topBar(app) {
 }
 export function tempoSheet(app) {
   sheet('Tempo', () => { const pulse = h('div'), draw = () => pulse.replaceChildren(isCompound(app.time.sig) ? field('The tempo counts', seg({ label: 'The tempo counts', options: [['quarter', 'Quarter notes'], ['dotted', 'Dotted quarters']], get: () => app.time.pulse, set: v => app.setTime({ pulse: v }) })) : ''); draw();
-    return [stepper({ label: 'BPM', min: 30, max: 300, step: .5, get: () => app.time.bpm, set: v => app.setTime({ bpm: v }) }), field('Time signature', seg({ label: 'Time signature', cls: 'wrap', options: SIGS.map(s => [s, s]), get: () => app.time.sig, set: v => { app.setTime({ sig: v }); draw(); } })), pulse, toggle({ label: 'Send clock over Bluetooth', get: () => app.set.midi.send, set: v => app.sendClock(v) }), h('p', { class: 'help', text: app.item ? 'Saved with this song in the set list.' : 'Saved with this patch.' })]; });
+    return [stepper({ label: 'BPM', min: 30, max: 300, step: .5, get: () => app.time.bpm, set: v => app.setTime({ bpm: v }) }), field('Time signature', seg({ label: 'Time signature', cls: 'wrap', options: SIGS.map(s => [s, s]), get: () => app.time.sig, set: v => { app.setTime({ sig: v }); draw(); } })), pulse, toggle({ label: 'Send clock to the keyboard', get: () => app.set.midi.send, set: v => app.sendClock(v) }), h('p', { class: 'help', text: app.item ? 'Saved with this song in the set list.' : 'Saved with this patch.' })]; });
 }
 export function clickSheet(app) { sheet('Click', () => clickControls(app)); }
 export function clickControls(app) {

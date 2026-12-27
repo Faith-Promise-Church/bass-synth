@@ -65,19 +65,23 @@ export class Midi {
     this.access?.inputs.forEach(p => { if (p.state !== 'disconnected') out.push({ id: p.id, name: p.name || 'MIDI device', kind: BT.test(p.name || '') ? 'Bluetooth' : 'USB', state: 'on' }); });
     return out;
   }
-  /** Where clock goes: the Bluetooth connection, or every output if none is known to be Bluetooth. */
-  clockPorts(off = {}) {
-    if (this.ble?.state === 'on' && !off.ble) return [{ name: this.ble.name, ble: this.ble }];
-    const all = []; this.access?.outputs?.forEach(p => { if (p.state !== 'disconnected' && !off[p.id]) all.push({ name: p.name || 'MIDI device', port: p }); }); const bt = all.filter(o => BT.test(o.name)); return bt.length ? bt : all;
+  /** Every place something can be sent. */
+  outputs() {
+    const all = []; if (this.ble?.state === 'on') all.push({ name: this.ble.name, ble: this.ble, bt: true });
+    this.access?.outputs?.forEach(p => { if (p.state !== 'disconnected') all.push({ name: p.name || 'MIDI device', port: p, bt: BT.test(p.name || '') }); }); return all;
   }
+  /** The one place clock and program changes go. A cable to the keyboard keeps better time than Bluetooth, so it comes first unless a port was chosen. Never two at once: doubled clock is no tempo at all. */
+  target(want) { const o = this.outputs(); return o.find(x => want && x.name === want) || o.find(x => !x.bt && /nord/i.test(x.name)) || o.find(x => x.bt) || o.find(x => !/session|network|virtual|iac/i.test(x.name)) || null; }
   /** A browser app that adds MIDI by itself may ignore the send time, so only the browser's own MIDI is trusted with one. */
-  timed(off) { return !!this.honest && this.clockPorts(off).every(o => o.port); }
-  send(bytes, at, off) {
-    for (const o of this.clockPorts(off)) try {
-      if (o.port) { at === undefined ? o.port.send(bytes) : o.port.send(bytes, at); continue; }
+  timed(want, trust) { const o = this.target(want); return !!o?.port && (!!this.honest || !!trust); }
+  send(bytes, at, want) {
+    const o = this.target(want); if (!o) return false;
+    try {
+      if (o.port) { at === undefined ? o.port.send(bytes) : o.port.send(bytes, at); return true; }
       const t = Math.floor(performance.now()) & 0x1fff, d = Uint8Array.from([0x80 | t >> 7, 0x80 | t & 0x7f, ...bytes]), w = o.ble.chr, f = () => (w.writeValueWithoutResponse ? w.writeValueWithoutResponse(d) : w.writeValue(d));
-      if ((o.ble.wait || 0) > 6) continue; o.ble.wait = (o.ble.wait || 0) + 1; o.ble.q = (o.ble.q || Promise.resolve()).then(f).catch(() => {}).finally(() => { o.ble.wait--; });       // one write at a time; a stalled link drops pulses instead of piling them up
-    } catch { /* the port went away */ }
+      if ((o.ble.wait || 0) > 6) return false; o.ble.wait = (o.ble.wait || 0) + 1; o.ble.q = (o.ble.q || Promise.resolve()).then(f).catch(() => {}).finally(() => { o.ble.wait--; });       // one write at a time; a stalled link drops pulses instead of piling them up
+      return true;
+    } catch { return false; }
   }
   changed() { this.state = this.inputs().some(p => p.state === 'on') ? 'on' : this.ble ? 'searching' : 'off'; this.onChange(); }
 }
@@ -101,12 +105,18 @@ export class Router {
     t.monitor?.(type, ch, a, b);
     if (this.learn && (isOn || type === 0xb0 || type === 0xc0)) { const f = this.learn; this.learn = null; f({ kind: type === 0xb0 ? 'cc' : isOn ? 'note' : 'pc', ch, num: a }); return; }
     if (this.keyLearn && isOn) { this.keyLearn(a); return; }
+    if (type === 0xb0 && (a === 0 || a === 32)) { const k = (this.bank ||= {})[ch] ||= {}; k[a ? 'lsb' : 'msb'] = b; }
+    if (type === 0xc0 && this.progLearn) { const f = this.progLearn; this.progLearn = null; f({ ch, ...(this.bank?.[ch] || {}), pc: a }); return; }
     const kind = type === 0xb0 ? 'cc' : isOn || type === 0x80 || type === 0x90 ? 'note' : type === 0xc0 ? 'pc' : '', hit = ACTIONS.filter(x => { const m = s.maps[x.id]; return m && m.kind === kind && m.num === a && m.ch === ch; });
     if (hit.length) { for (const x of hit) { if (x.knob) { if (kind === 'cc') t.knob(x.id, b / 127); } else if (kind === 'cc' ? b >= 64 && !(this.last?.[x.id] >= 64) : isOn || kind === 'pc') t.action(x.id); if (kind === 'cc') (this.last ||= {})[x.id] = b; } return; }
     if (s.channel && ch !== s.channel) return;
     if (isOn) t.note(a, Math.max(.02, (CURVES[s.vel] || CURVES.normal)(b / 127))); else if (type === 0x80 || type === 0x90) t.noteOff(a);
     else if (type === 0xb0) { if (a === 64) t.send({ t: 'pedal', d: b >= 64 }); else if (a === 1) t.send({ t: 'wheel', v: b / 127 }); else if (a === 120 || a === 123) t.lost(); }
     else if (type === 0xe0) t.send({ t: 'bend', v: Math.max(-1, ((b << 7 | a) - 8192) / 8191) });
-    else if (type === 0xc0 && s.pc) t.program(a);
+    else if (type === 0xc0) t.program(a, { ch, ...(this.bank?.[ch] || {}), pc: a });
   }
 }
+
+/** The messages that call up a program on the keyboard: the bank if one was learned, then the program. */
+export function programBytes(n) { const c = n.ch - 1, o = []; if (n.msb !== undefined) o.push([0xb0 | c, 0, n.msb]); if (n.lsb !== undefined) o.push([0xb0 | c, 32, n.lsb]); o.push([0xc0 | c, n.pc]); return o; }
+export const sameProgram = (a, b) => !!a && !!b && a.ch === b.ch && a.pc === b.pc && (a.msb ?? 0) === (b.msb ?? 0) && (a.lsb ?? 0) === (b.lsb ?? 0);
