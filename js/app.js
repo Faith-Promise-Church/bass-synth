@@ -66,7 +66,7 @@ export const app = {
   importFile() { const i = h('input', { type: 'file', accept: '.json,application/json' }); i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (!Array.isArray(d.patches)) throw 0; const n = repair(d); confirm('Replace everything on this device?', `The backup has ${n.patches.length} patches and ${n.sets.length} set${n.sets.length === 1 ? '' : 's'}. It replaces what is here now.`, 'Replace', () => { this.S = n; this.undo = {}; this.setting(() => {}); this.open(n.patch, n.item); toast('Backup loaded.'); }); } catch { toast('That file is not a Bass Synth backup.'); } }; i.click(); },
   // screens ------------------------------------------------------------------------------------------------------------
   go(mode, tab) { this.mode = mode; if (tab) this.tab = tab; this.render(); },
-  render() { const top = document.querySelector('.pane')?.scrollTop, key = this.mode + this.tab; const v = this.mode === 'perform' ? performView(this) : editView(this); this.view = v; document.getElementById('root').replaceChildren(v.el); if (this.vk === key && top) { const p = document.querySelector('.pane'); if (p) p.scrollTop = top; } this.vk = key; this.paint(); },
+  render() { const top = document.querySelector('.pane')?.scrollTop, key = this.mode + this.tab; const v = this.mode === 'perform' ? performView(this) : editView(this); this.view = v; this.fresh = true; document.getElementById('root').replaceChildren(v.el); if (this.vk === key && top) { const p = document.querySelector('.pane'); if (p) p.scrollTop = top; } this.vk = key; this.paint(); },
   /** Refreshes numbers and switches without rebuilding the screen. */
   paint() { this.view?.paint?.(); },
   theme() { document.documentElement.dataset.theme = this.set.theme; document.querySelector('meta[name=theme-color]')?.setAttribute('content', this.set.theme === 'light' ? '#FFFFFF' : '#0B0C0E'); },
@@ -84,7 +84,7 @@ app.midi.onChange = () => { const b = app.midi.inputs().find(p => p.kind === 'Bl
 async function begin() {
   const go = document.getElementById('go'); go.disabled = true; go.querySelector('b').textContent = 'Starting';
   try {
-    await Promise.race([app.audio.start([...new Set(app.patch.layers.map(l => l.engine).filter(isSampled))]), new Promise(ok => setTimeout(ok, 2500))]);
+    await Promise.race([app.audio.start([...new Set(app.patch.layers.map(l => l.engine).filter(isSampled))], app.set.silent), new Promise(ok => setTimeout(ok, 2500))]);
     if (!app.audio.node) throw new Error('the audio engine did not load');
     if (!app.midi.access && app.midi.hasWeb) app.midi.init(app.set.midi.ble);                                 // some browsers add MIDI late, or only after a tap
     app.started = true; document.getElementById('start').remove(); if (app.set.sink) app.audio.setOutput(app.set.sink).catch(() => { app.set.sink = ''; toast('The saved output is not connected. Using the default output.'); });
@@ -112,8 +112,9 @@ addEventListener('blur', () => { for (const k in held) { app.noteOff(held[k]); d
 (async () => {
   app.S = repair(await store.load().catch(() => null)); app.theme(); app.undo = { [app.S.patch]: clone(app.patch) };
   app.setting(() => {}); app.audio.send([{ t: 'patch', patch: clone(app.patch) }, { t: 'time', time: app.time }, { t: 'ext', on: app.set.midi.ext }, { t: 'send', on: app.set.midi.send && !app.set.midi.ext }]); app.live.sec = app.patch.sec; app.live.pat = app.patch.patOn;
-  app.audio.onStatus = s => { app.live = s; }; app.audio.onLoad = () => app.paint(); app.render();
-  const loop = () => { app.view?.frame?.(app.live); requestAnimationFrame(loop); }; loop();
+  app.audio.onStatus = s => { app.live = s; app.fresh = true; }; app.audio.onLoad = () => app.paint(); app.render();
+  const loop = () => { if (app.fresh) { app.fresh = false; app.view?.frame?.(app.live); }                    // draw only what is new: keys share this thread with the screen
+    requestAnimationFrame(loop); }; loop();
   document.getElementById('go').addEventListener('click', begin); app.midi.init(app.set.midi.ble);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {});
 })();

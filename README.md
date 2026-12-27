@@ -20,7 +20,13 @@ On a Mac, use Chrome: Edit, MIDI, **Connect Bluetooth MIDI**, or pair it in Audi
 
 **Send clock over Bluetooth** (Edit, MIDI, or tap the tempo) gives the Nord this app's tempo, plus start and stop. It runs all the time while it is on, so delays and arps stay in time between songs. Set the Nord to follow external MIDI clock. If Pad16 is also sending clock to the Nord, turn one of them off.
 
-Do not send the audio over Bluetooth: it adds a delay you can feel. Use the headphone jack or a USB interface.
+### If it feels late
+
+1. Do not send the audio over Bluetooth or AirPlay. Use the headphone jack or a USB interface.
+2. Edit, Setup, **Check the delay**. Then compare the keys on the screen with the keys on the Nord: if only the Nord is late, it is the MIDI link.
+3. Leave **Play in silent mode** off, and make sure the iPad is not in silent mode.
+4. Try with **Send clock** off. Clock shares the Bluetooth link with your notes.
+5. With a pattern on, a key pressed late in a step waits for the next one. That is the pattern keeping time.
 
 MIDIWeb Browser may not keep a copy for offline use the way Safari does. Open the app on wifi before the set and leave it open. Save a backup now and then (Edit, Setup).
 

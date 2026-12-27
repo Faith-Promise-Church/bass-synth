@@ -27,6 +27,9 @@ test('every sound plays in tune, on time, at a similar level, and stops', () => 
   }
 });
 
+test('the recorded basses speak at once, soft or hard', () => {
+  for (const e of ALL) for (const n of [28, 33, 38, 43, 48]) for (const v of [.3, .6, .9]) { const { L } = render(core(makePatch({ layers: [makeLayer(e)] }), { banks: ALL }), .3, [[0, on(n, v)]]), pk = peak(L.subarray(0, .15 * SR)); let i = 0; while (Math.abs(L[i]) < pk * .15) i++; assert.ok(i / SR < .01, `${e} ${n} ${v}: ${(i / SR * 1000).toFixed(1)} ms`); }
+});
 test('factory patches are finite, below full scale and not silent', () => {
   for (const p of factoryPatches()) { const { L, R } = render(core(p, { banks: ALL, comp: true }), 1, [[0, on(28, 1)], [.5, on(33, 1)]]); for (const b of [L, R]) { assert.ok(b.every(Number.isFinite), p.name); assert.ok(peak(b) < .96, p.name); } assert.ok(rms(L) > -32, p.name); }
 });

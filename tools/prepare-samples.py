@@ -52,7 +52,8 @@ def tuning(x, m):
     return SR / (k + .5 * (a - c) / (a - 2 * b + c))
 
 def note(x, m, spec):
-    pk = np.abs(x).max(); on = int(np.argmax(np.abs(x) > .05 * pk)); x = x[max(0, on - 60):].copy()      # about 1.4 ms before the attack
+    # start where the string speaks, not at the finger or pick landing on it before: that noise is 20 ms of delay under the hands
+    pk = np.abs(x[:int(.15 * SR)]).max(); on = int(np.argmax(np.abs(x) > .3 * pk)); x = x[max(0, on - 35):].copy()
     for k, f, g, q in spec['voice']: x = lfilter(*rbj(k, f, g, q), x)
     f = tuning(x, m); per = SR / f
     head, ln = spec['head'], spec['loop']
@@ -77,7 +78,7 @@ def note(x, m, spec):
     k = r(y[le - xf:le]) / r(pre)                                                                       # levels meet, then ease to exactly the loop start
     y[le - xf:le] = y[le - xf:le] * (1 - w) + pre * (k + (1 - k) * w) * w
     y[le:le + 400] = y[ls:ls + 400]
-    y[:40] *= np.linspace(0, 1, 40)
+    y[:30] *= np.linspace(0, 1, 30)
     band = lfilter(*rbj('high', 500, 5), y[:int(.5 * SR)])                                                # loudness, leaning on what a small speaker plays
     return y, dict(ls=ls, le=le, dec=round(dec, 2), hz=round(f, 3), corr=round(best, 3)), r(band)
 

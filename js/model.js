@@ -141,7 +141,7 @@ export function factoryPatches() {
 // set lists and settings -----------------------------------------------------------------------------------------------
 export const makeItem = (patchId, over = {}) => ({ id: uid(), patchId, name: '', bpm: null, sig: null, note: '', ...over });
 export const SETTINGS = {
-  vol: .8, split: false, launch: 'bar', keyStart: true, onChange: 'same', theme: 'dark', sink: '', keys: true, lock: false,
+  vol: .8, split: false, launch: 'bar', keyStart: true, onChange: 'same', theme: 'dark', sink: '', keys: true, lock: false, silent: false,
   comp: { on: true, thr: -18, ratio: 3, knee: 6, att: 15, rel: 140, gain: 0, auto: true, sc: 60, mix: 1 },
   click: { on: false, tone: 'beep', sub: 'off', accent: 1, beat: .8, subLvl: .5, vol: .7, count: 0 },
   midi: { off: {}, channel: 0, vel: 'normal', maps: {}, pc: true, ext: false, send: false, ble: '' },
