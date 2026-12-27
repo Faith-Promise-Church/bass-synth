@@ -1,0 +1,23 @@
+/* Design tokens, shared with Pad16 so the two apps read as one rig. Bright color carries state and nothing else. */
+@font-face { font-family: Barlow; font-weight: 300; font-display: swap; src: url(../fonts/barlow-latin-300-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(../fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(../fonts/barlow-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(../fonts/barlow-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url(../fonts/barlow-latin-700-normal.woff2) format("woff2"); }
+:root {
+  color-scheme: dark;
+  --bg: #0B0C0E; --surface: #15171A; --raised: #1E2125; --hairline: #2A2E33; --edge: #747B84; --text: #F2F3F5; --text-2: #9AA1A9; --on: #0B0C0E;
+  --playing: #3DDC84; --queued: #FFB020; --stop: #FF5A4D; --cue: #4DA3FF; --scrim: rgba(0,0,0,.6); --glow: 30%; --tint: 14%;
+  --l0: #C2A878; --l1: #5E9C9A; --l2: #8E7AA8; --l3: #B47A86;
+  --font: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --touch: 48px; --r: 14px; --rc: 10px; --dur: 120ms; --bar: 88px; --bpm: 64px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #FFFFFF; --surface: #F3F4F6; --raised: #E6E8EC; --hairline: #C5CAD1; --edge: #6B727B; --text: #0B0C0E; --text-2: #474D55; --on: #FFFFFF;
+  --playing: #0A6B33; --queued: #7A4E00; --stop: #B3231A; --cue: #0A56B0; --scrim: rgba(11,12,14,.45); --glow: 20%; --tint: 16%;
+  --l0: #9A7B3F; --l1: #2F7775; --l2: #6A5390; --l3: #95505F;
+}
+@media (max-width: 1379px) { :root { --bar: 72px; --bpm: 48px; } }
+@media (max-width: 599px) { :root { --bar: 60px; --bpm: 40px; --touch: 44px; } }
+@media (prefers-reduced-motion: reduce) { :root { --dur: 0ms; } }
